@@ -1,0 +1,42 @@
+# configmap.yaml — NON-secret runtime config for the banking-rag service.
+#
+# These map 1:1 onto the pydantic-settings fields in app/config.py. Pydantic is
+# case-insensitive (case_sensitive=False), so UPPER_CASE keys here bind to the
+# lower_case fields (APP_NAME -> app_name, etc.).
+#
+# Secrets (endpoints + API keys) are NOT here — they live in a Secret created
+# imperatively from .env:
+#   kubectl create secret generic banking-rag-secrets -n banking-rag --from-env-file=.env
+#
+# All ConfigMap values must be strings (quote numbers/bools/JSON).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: banking-rag-config
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+data:
+  # ── App metadata ──
+  APP_NAME: "Banking RAG Assistant"
+  APP_VERSION: "1.0.0"
+  LOG_LEVEL: "INFO"
+  SERVER_PORT: "8000"
+
+  # ── Azure OpenAI (non-secret) ──
+  AZURE_OPENAI_API_VERSION: "2024-10-21"
+  CHAT_MODEL_DEPLOYMENT: "gpt-5-mini"
+  EMBEDDING_MODEL_DEPLOYMENT: "text-embedding-3-small"
+
+  # ── Azure AI Search (non-secret) ──
+  AZURE_SEARCH_INDEX_NAME: "banking-policy-index"
+
+  # ── RAG behaviour ──
+  ENABLE_SEMANTIC_RANKING: "true"
+  TOP_K_RESULTS: "5"
+  CONFIDENCE_THRESHOLD: "1.5"
+
+  # CORS allow-list. app/config.py types this as List[str], so the value MUST be
+  # valid JSON (a bare "*" would fail to parse at startup). Tighten to a real
+  # origin list in prod, e.g. '["https://app.bank.co.th"]'.
+  CORS_ALLOW_ORIGINS: '["*"]'

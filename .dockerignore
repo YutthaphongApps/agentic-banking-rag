@@ -1,0 +1,41 @@
+# --- Secrets: MUST never enter the image (supply via env vars / K8s Secret) ---
+.env
+.env.*
+*.env
+
+# --- Virtualenv / Python caches ---
+venv/
+__pycache__/
+**/__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# --- Version control & CI ---
+.git/
+.gitignore
+.github/
+
+# --- Not needed by the FastAPI runtime ---
+# The API queries Azure AI Search (already ingested); the ingestion pipeline
+# and source policy docs are not part of the served image.
+src/
+documents/
+tests/
+scripts/
+
+# --- Docs / project meta ---
+*.md
+LICENSE
+
+# --- Editor / OS noise ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Docker files themselves ---
+Dockerfile
+.dockerignore

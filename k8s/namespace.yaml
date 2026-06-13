@@ -1,0 +1,9 @@
+# namespace.yaml — isolates all banking-rag resources into their own namespace.
+#
+# Apply first; every other manifest is pinned to namespace: banking-rag.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banking-rag
+  labels:
+    app: banking-rag

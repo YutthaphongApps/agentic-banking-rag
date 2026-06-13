@@ -1,0 +1,11 @@
+# namespace.yaml (AKS keyless variant) — isolates all banking-rag resources.
+#
+# Apply first; every other manifest is pinned to namespace: banking-rag.
+# Identical to k8s/aks/ and k8s/aks-wi/ — kept here so k8s/aks-keyless/ is
+# self-contained.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banking-rag
+  labels:
+    app: banking-rag

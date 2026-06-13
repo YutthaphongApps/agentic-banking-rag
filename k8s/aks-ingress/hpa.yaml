@@ -1,0 +1,36 @@
+# hpa.yaml — HorizontalPodAutoscaler: scale banking-rag on CPU.
+#
+# Requires metrics-server (built into AKS) and CPU requests on the pod (set in
+# deployment.yaml: 100m) — utilization % is computed against that request.
+# Verify after apply: `kubectl get hpa -n banking-rag` should show TARGETS as a
+# percentage (e.g. "5%/70%"), NOT "<unknown>/70%" (which means metrics-server
+# isn't returning pod metrics yet — give it ~30-60s, or check it's running).
+#
+# min 2 keeps HA (matches the static replica baseline); max 5 caps lab cost. The
+# behavior block damps flapping (quick scale-up, slow scale-down).
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: banking-rag
+  minReplicas: 2
+  maxReplicas: 5
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 300   # wait 5 min of low load before scaling in
+    scaleUp:
+      stabilizationWindowSeconds: 0     # react immediately to load

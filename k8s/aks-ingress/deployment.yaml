@@ -1,0 +1,64 @@
+# deployment.yaml (AKS ingress variant) — same keyless pod as k8s/aks-keyless/
+# (image :v3, no API key, MI auth). Unchanged by Phase 5c: TLS terminates at the
+# ingress, so the container still serves plain HTTP on :8000.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  replicas: 2                       # baseline; HPA (hpa.yaml) scales 2→5
+  selector:
+    matchLabels:
+      app: banking-rag
+  template:
+    metadata:
+      labels:
+        app: banking-rag
+        azure.workload.identity/use: "true"   # required: WI token injection
+    spec:
+      serviceAccountName: banking-rag-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+      containers:
+        - name: api
+          image: acrbankingdemo.azurecr.io/banking-rag:v3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: banking-rag-config
+          # requests are REQUIRED for the HPA to compute CPU utilization %.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 12
+            failureThreshold: 5      # absorbs initial RBAC propagation lag
+            successThreshold: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            # readOnlyRootFilesystem: true  # enable in prod (add emptyDir /tmp)

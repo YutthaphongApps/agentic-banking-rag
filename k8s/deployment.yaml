@@ -1,0 +1,99 @@
+# deployment.yaml — runs the banking-rag FastAPI service.
+#
+# Pulls config from two sources via envFrom:
+#   - Secret    banking-rag-secrets  (created from .env, see command below)
+#   - ConfigMap banking-rag-config   (configmap.yaml)
+#
+# Create the Secret BEFORE applying this (the pods won't become Ready without
+# it — /ready pings Azure, which needs the endpoints + keys):
+#   kubectl create secret generic banking-rag-secrets -n banking-rag --from-env-file=.env
+#
+# Production notes:
+#   - Secrets: replace the imperative Secret with Azure Key Vault + Workload
+#     Identity (CSI Secrets Store driver) so keys never live in etcd as base64.
+#   - Autoscaling: add a HorizontalPodAutoscaler (CPU/RPS target) instead of a
+#     fixed replica count.
+#   - Add a PodDisruptionBudget (minAvailable: 1) so rolling node drains keep HA.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  replicas: 2                       # HA: survive a single pod/node failure
+  selector:
+    matchLabels:
+      app: banking-rag
+  template:
+    metadata:
+      labels:
+        app: banking-rag
+    spec:
+      # Pod-level security: the image already runs as the non-root system user
+      # "appuser" (uid 999, created in the Dockerfile). Enforce it here too so
+      # the kubelet refuses to start the container if it would run as root.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+      containers:
+        - name: api
+          image: banking-rag:dev
+          # Local image loaded via `kind load docker-image` — never pull from a
+          # registry (there isn't one). IfNotPresent uses the on-node image.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          # ConfigMap listed last so its curated values win on any key overlap
+          # with the Secret (which may carry extra keys from .env).
+          envFrom:
+            - secretRef:
+                name: banking-rag-secrets
+            - configMapRef:
+                name: banking-rag-config
+          resources:
+            requests:                # scheduler reserves this
+              cpu: 100m
+              memory: 256Mi
+            limits:                  # hard ceiling; OOMKilled / throttled above
+              cpu: 500m
+              memory: 512Mi
+          # Liveness: process-level only (GET /health never touches Azure), so a
+          # flaky backend can't get pods killed and restarted in a loop.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          # Readiness: GET /ready pings Azure OpenAI + AI Search and returns 503
+          # when a dependency is down, so a pod is pulled from Service endpoints
+          # (stops receiving traffic) until it recovers — without restarting.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 15
+            # /ready does a REAL Azure OpenAI embedding ("ping") on every call.
+            # When the deployment throttles (429 + SDK back-off) that round-trip
+            # takes ~10s, so the default timeoutSeconds:1 fails every probe and
+            # drops the pod from the Service. Widen the timeout past the throttled
+            # latency, slow the cadence (less embedding load => less throttling),
+            # and tolerate transient spikes before going NotReady.
+            # NOTE (app-design follow-up): a readiness check that bills a live
+            # embedding per probe is self-throttling — consider a cached/cheaper
+            # check (e.g. cache the result for N seconds, or ping without embedding).
+            periodSeconds: 30
+            timeoutSeconds: 12
+            failureThreshold: 3
+            successThreshold: 1
+          # Container hardening (safe defaults for a non-root, no-pyc image).
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            # readOnlyRootFilesystem: true  # enable in prod (add emptyDir /tmp
+            #                                # if uvicorn/anyio needs scratch space)

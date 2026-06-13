@@ -1,0 +1,48 @@
+# configmap.yaml (AKS Workload Identity variant) — NON-secret runtime config.
+#
+# Same as k8s/aks/configmap.yaml PLUS one Phase 5a key: AZURE_KEY_VAULT_URL.
+# Setting it switches app/config.py into Key Vault hydration mode — the app pulls
+# the 4 secrets (endpoints + keys) from Key Vault at startup using Workload
+# Identity, so there is NO banking-rag-secrets Secret in this variant.
+#
+# Pydantic is case-insensitive (case_sensitive=False), so UPPER_CASE keys here
+# bind to the lower_case fields in app/config.py.
+#
+# All ConfigMap values must be strings (quote numbers/bools/JSON).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: banking-rag-config
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+data:
+  # ── App metadata ──
+  APP_NAME: "Banking RAG Assistant"
+  APP_VERSION: "1.0.0"
+  LOG_LEVEL: "INFO"
+  SERVER_PORT: "8000"
+
+  # ── Phase 5a: Key Vault hydration ──
+  # Presence of this key activates _hydrate_from_key_vault() in app/config.py.
+  # Value MUST match terraform output `key_vault_uri` (trailing slash ok).
+  # If you renamed var.key_vault_name, update this host accordingly.
+  AZURE_KEY_VAULT_URL: "https://kv-banking-demo.vault.azure.net/"
+
+  # ── Azure OpenAI (non-secret) ──
+  # NOTE: AZURE_OPENAI_ENDPOINT / _API_KEY are NOT here and NOT in any Secret —
+  # they come from Key Vault at runtime.
+  AZURE_OPENAI_API_VERSION: "2024-10-21"
+  CHAT_MODEL_DEPLOYMENT: "gpt-5-mini"
+  EMBEDDING_MODEL_DEPLOYMENT: "text-embedding-3-small"
+
+  # ── Azure AI Search (non-secret) ──
+  AZURE_SEARCH_INDEX_NAME: "banking-policy-index"
+
+  # ── RAG behaviour ──
+  ENABLE_SEMANTIC_RANKING: "true"
+  TOP_K_RESULTS: "5"
+  CONFIDENCE_THRESHOLD: "1.5"
+
+  # CORS allow-list — must be valid JSON. Tighten to a real origin list in prod.
+  CORS_ALLOW_ORIGINS: '["*"]'

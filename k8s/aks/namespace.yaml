@@ -1,0 +1,10 @@
+# namespace.yaml (AKS) — isolates all banking-rag resources into their own namespace.
+#
+# Apply first; every other manifest is pinned to namespace: banking-rag.
+# Identical to the kind version — kept here so k8s/aks/ is self-contained.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banking-rag
+  labels:
+    app: banking-rag

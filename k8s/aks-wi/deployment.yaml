@@ -1,0 +1,93 @@
+# deployment.yaml (AKS Workload Identity variant) — runs banking-rag with NO
+# secret stored in the cluster.
+#
+# DIFFERS FROM k8s/aks/deployment.yaml in exactly three things:
+#   1. image tag :v2  (rebuilt with azure-identity + azure-keyvault-secrets and
+#      the Key Vault hydration in app/config.py).
+#   2. serviceAccountName + the azure.workload.identity/use label → the pod gets
+#      a projected federated token; DefaultAzureCredential exchanges it for the
+#      managed identity and reads Key Vault.
+#   3. NO `secretRef` in envFrom — the banking-rag-secrets Secret is gone. The 4
+#      secrets are fetched from Key Vault at startup (AZURE_KEY_VAULT_URL in the
+#      ConfigMap). Nothing secret lives in etcd or on a mounted volume.
+#
+# Image is still pulled passwordlessly via the kubelet AcrPull role (Terraform);
+# that is the NODE identity and is unrelated to the WORKLOAD identity used here
+# for Key Vault — two separate managed identities, least privilege.
+#
+# Production notes (unchanged from k8s/aks): add an HPA instead of fixed replicas,
+# add a PodDisruptionBudget (minAvailable: 1), and consider going fully keyless
+# (grant the workload identity RBAC on Azure OpenAI + AI Search directly and drop
+# the API keys from Key Vault altogether).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  replicas: 2                       # HA: survive a single pod/node failure
+  selector:
+    matchLabels:
+      app: banking-rag
+  template:
+    metadata:
+      labels:
+        app: banking-rag
+        # REQUIRED for Workload Identity: the mutating webhook only injects the
+        # projected SA token + AZURE_* env vars into pods carrying this label.
+        azure.workload.identity/use: "true"
+    spec:
+      # Bind the pod to the federated ServiceAccount (serviceaccount.yaml).
+      serviceAccountName: banking-rag-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+      containers:
+        - name: api
+          image: acrbankingdemo.azurecr.io/banking-rag:v2
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          # ConfigMap only — there is NO secretRef in this variant. Secrets are
+          # hydrated from Key Vault by app/config.py before settings load.
+          envFrom:
+            - configMapRef:
+                name: banking-rag-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          # Liveness: process-level only (GET /health never touches Azure).
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          # Readiness: GET /ready checks Azure OpenAI + AI Search. Generous
+          # cadence/timeout (carried over from the kind tuning) tolerates
+          # transient Azure latency/throttling before going NotReady.
+          # NOTE: first startup also does the Key Vault token exchange + secret
+          # fetch; initialDelaySeconds covers it comfortably.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 12
+            failureThreshold: 3
+            successThreshold: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            # readOnlyRootFilesystem: true  # enable in prod (add emptyDir /tmp
+            #                                # if uvicorn/anyio needs scratch space)

@@ -1,0 +1,69 @@
+annotated-doc==0.0.4
+annotated-types==0.7.0
+anyio==4.13.0
+azure-core==1.41.0
+# Phase 5a: Workload Identity → Key Vault secret hydration (app/config.py).
+# DefaultAzureCredential picks up the workload-identity federated token in AKS;
+# falls back to az-cli / env locally. azure-keyvault-secrets reads the 4 secrets.
+# (pulls transitive msal / azure-keyvault-* deps at build time.)
+azure-identity==1.19.0
+azure-keyvault-secrets==4.9.0
+azure-search-documents==12.0.0
+certifi==2026.5.20
+charset-normalizer==3.4.7
+click==8.4.1
+colorama==0.4.6
+distro==1.9.0
+fastapi==0.136.3
+h11==0.16.0
+httpcore==1.0.9
+httptools==0.8.0
+httpx==0.28.1
+idna==3.16
+isodate==0.7.2
+jiter==0.15.0
+openai==2.38.0
+pydantic==2.13.4
+pydantic-settings==2.14.1
+pydantic_core==2.46.4
+python-dotenv==1.2.2
+python-multipart==0.0.29
+PyYAML==6.0.3
+requests==2.34.2
+sniffio==1.3.1
+starlette==1.1.0
+tqdm==4.67.3
+typing-inspection==0.4.2
+typing_extensions==4.15.0
+urllib3==2.7.0
+uvicorn==0.48.0
+watchfiles==1.2.0
+websockets==16.0
+
+# ───────── Week 5: Real-time Thai voice front-end (app/voice/) ─────────
+# LiveKit Agents worker + plugins. The worker wraps the EXISTING recovery brain
+# (process_recovery_turn) — audio transport goes through LiveKit; brain/PII/audit
+# stay local. azure plugin = Azure Speech th-TH STT/TTS; silero = VAD (barge-in);
+# livekit-api = mint browser join tokens. livekit-plugins-openai is a transitive
+# import of the azure plugin's package (NOT used for Thai TTS — see providers.py).
+# (pulls livekit, livekit-protocol, azure-cognitiveservices-speech, onnxruntime,
+#  av, numpy, etc. at install time.)
+livekit-agents==1.5.17
+livekit-plugins-azure==1.5.17
+livekit-plugins-silero==1.5.17
+livekit-plugins-openai==1.5.17
+# Week 5.2: env-selectable TTS A/B behind the build_tts seam (VOICE_TTS_PROVIDER).
+# - elevenlabs: kept for non-Thai A/B (real-time v2.5 turbo/flash do NOT support Thai).
+# - google: Chirp 3 HD supports th-TH with real-time streaming → the Thai A/B candidate.
+livekit-plugins-elevenlabs==1.5.17
+livekit-plugins-google==1.5.17
+livekit-api==1.1.0
+# Week 5.x: deterministic Thai TTS verbalizer (app/voice/verbalizer.py). We read
+# numbers/currency/dates digit-by-digit / as words in OUR pipeline before TTS, so
+# the engine never sees "$"/"12,500"/"2569" (inconsistent or crash-prone). Uses
+# num_to_thaiword (int→words) + bahttext (THB baht+สตางค์). (pulls tzdata.)
+pythainlp==5.3.4
+# Phase 3 voice naturalness: Krisp BVC inbound noise cancellation (VOICE_BVC_ENABLED).
+# LiveKit Cloud feature - self-hosted/BYOC LiveKit needs a separate Krisp license
+# (see docs/BACKLOG.md). Only dep is livekit>=0.21.3 (compatible with agents 1.5.17).
+livekit-plugins-noise-cancellation==0.2.5

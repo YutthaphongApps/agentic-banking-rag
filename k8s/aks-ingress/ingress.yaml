@@ -1,0 +1,48 @@
+# ingress.yaml — public entry point for banking.example.com, TLS via cert-manager.
+#
+# cert-manager "ingress-shim": the cert-manager.io/cluster-issuer annotation makes
+# cert-manager auto-create a Certificate for the tls host(s) and populate the
+# `banking-tls` Secret. No separate Certificate manifest needed.
+#
+# STAGING → PROD switch (do this only after staging issues cleanly):
+#   1. change the annotation value:  letsencrypt-staging → letsencrypt-prod
+#   2. force re-issue from the prod CA (the old staging Secret must be replaced):
+#        kubectl delete secret banking-tls -n banking-rag
+#   3. kubectl apply -f ingress.yaml   (re-applies the annotation)
+#   cert-manager then requests a browser-trusted cert from prod.
+#
+# PRODUCTION hardening (annotations to add later):
+#   - rate limiting:  nginx.ingress.kubernetes.io/limit-rps: "20"
+#   - WAF: front the LB with Azure Application Gateway WAF / Front Door
+#   - auth: API key / OAuth2 (e.g. oauth2-proxy) at the ingress
+#   - cert auto-rotation is automatic — cert-manager renews ~30 days before expiry
+#     (works unattended as long as the cluster + DNS stay up).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+  annotations:
+    # ↓↓↓ flip to letsencrypt-prod after staging verifies ↓↓↓
+    cert-manager.io/cluster-issuer: letsencrypt-staging
+    # Redirect all HTTP to HTTPS (308). app-routing nginx honors this annotation.
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+spec:
+  ingressClassName: webapprouting.kubernetes.azure.com
+  tls:
+    - hosts:
+        - banking.example.com
+      secretName: banking-tls          # created/managed by cert-manager
+  rules:
+    - host: banking.example.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: banking-rag
+                port:
+                  number: 80           # Service(ClusterIP) port -> targetPort 8000

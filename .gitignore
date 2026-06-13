@@ -1,0 +1,26 @@
+# --- Python ---
+.env
+.env.*
+!.env.example
+venv/
+.venv/
+__pycache__/
+*.pyc
+
+# --- Secrets & infrastructure state: MUST NEVER be committed ---
+*.tfstate
+*.tfstate.*
+*.tfvars
+!*.tfvars.example
+.terraform/
+*.pem
+*.key
+*.pfx
+kubeconfig
+*.kubeconfig
+
+# Cloud credential / service-account files (classic leak vector)
+*service-account*.json
+*-credentials.json
+*credentials*.json
+client_

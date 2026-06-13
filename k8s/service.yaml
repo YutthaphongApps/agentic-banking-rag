@@ -1,0 +1,24 @@
+# service.yaml — exposes the banking-rag pods inside the cluster and, via the
+# kind port mapping, to the host.
+#
+#   host:8080  ──►  node:30080 (nodePort)  ──►  Service:8000  ──►  Pod:8000
+#
+# Production note: NodePort is for local/kind only. On AKS use a ClusterIP
+# Service fronted by an Ingress (TLS, hostname, WAF) — never expose NodePorts.
+apiVersion: v1
+kind: Service
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  type: NodePort
+  selector:
+    app: banking-rag        # routes to pods carrying this label
+  ports:
+    - name: http
+      port: 8000            # Service port (in-cluster)
+      targetPort: http      # container port (named "http" -> 8000)
+      nodePort: 30080       # node port mapped to host:8080 by kind-config.yaml
+      protocol: TCP

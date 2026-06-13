@@ -1,0 +1,23 @@
+# service.yaml (AKS keyless variant) — exposes the banking-rag pods via an
+# Azure Load Balancer. Identical to k8s/aks-wi/service.yaml; Phase 5b only
+# changes HOW the pod authenticates to Azure (keyless RBAC), not how it is exposed.
+#
+# ⚠️ SECURITY — publishes the API directly to the public internet with NO TLS,
+# NO auth, NO rate limiting. Lab/demo only. PRODUCTION (next phase): Ingress +
+# TLS (cert-manager) + WAF + auth, and this Service downgraded to ClusterIP.
+apiVersion: v1
+kind: Service
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  type: LoadBalancer
+  selector:
+    app: banking-rag
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

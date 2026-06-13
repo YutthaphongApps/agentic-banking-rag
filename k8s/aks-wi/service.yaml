@@ -1,0 +1,28 @@
+# service.yaml (AKS Workload Identity variant) — exposes the banking-rag pods
+# via an Azure Load Balancer.
+#
+#   internet ──► Azure Standard LB (public IP) ──► Service:80 ──► Pod:8000
+#
+# Identical to k8s/aks/service.yaml. Phase 5a only changes HOW the pod gets its
+# secrets (Key Vault via Workload Identity), not how it is exposed.
+#
+# ⚠️ SECURITY — this publishes the API directly to the public internet with NO
+# TLS, NO auth, NO rate limiting. Acceptable only for a short-lived lab/demo.
+# PRODUCTION (next phase): Ingress + TLS (cert-manager) + WAF + auth, and this
+# Service downgraded to ClusterIP (never a public LoadBalancer/NodePort).
+apiVersion: v1
+kind: Service
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  type: LoadBalancer
+  selector:
+    app: banking-rag
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP

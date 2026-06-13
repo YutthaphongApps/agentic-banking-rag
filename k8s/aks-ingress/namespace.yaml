@@ -1,0 +1,10 @@
+# namespace.yaml (AKS ingress variant) — isolates all banking-rag resources.
+#
+# Apply first; every other manifest is pinned to namespace: banking-rag.
+# Identical across all variants — kept here so k8s/aks-ingress/ is self-contained.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: banking-rag
+  labels:
+    app: banking-rag

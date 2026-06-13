@@ -1,0 +1,30 @@
+# kind-config.yaml — local Kind cluster for the banking-rag service.
+#
+# Usage:
+#   kind create cluster --name banking-rag --config k8s/kind-config.yaml
+#
+# Kind runs the whole cluster inside one Docker container ("node"). A NodePort
+# Service is only reachable from inside that node by default, so we map the
+# node's NodePort (30080) out to the host at localhost:8080.
+#
+#   host:8080  ──►  node:30080 (NodePort)  ──►  Service:8000  ──►  Pod:8000
+#
+# Production note: a real cluster (AKS) does NOT use NodePort + port mappings.
+# Ingress (NGINX / Application Gateway) + a LoadBalancer Service front the pods,
+# with TLS termination and a real hostname.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: banking-rag
+nodes:
+  - role: control-plane
+    # Pin the node image to Kubernetes 1.29 instead of kind v0.31's default
+    # (k8s 1.35). This host runs Docker on cgroup v1, which modern kubelets
+    # (1.3x) no longer boot cleanly on ("required cgroups disabled"); k8s 1.29
+    # supports cgroup v1 fully. Bonus: matches the local kubectl 1.29.2.
+    # For full reproducibility you can append the official digest, e.g.
+    #   image: kindest/node:v1.29.2@sha256:<digest-from-the-kind-release-notes>
+    image: kindest/node:v1.29.2
+    extraPortMappings:
+      - containerPort: 30080   # NodePort exposed on the kind node
+        hostPort: 8080         # reachable on the host at http://localhost:8080
+        protocol: TCP

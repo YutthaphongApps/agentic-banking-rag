@@ -1,0 +1,16 @@
+# Terraform state (may contain secrets) — never commit
+*.tfstate
+*.tfstate.*
+
+# Variable files (may contain secrets / env-specific values)
+*.tfvars
+*.tfvars.json
+
+# Provider plugins & local cache
+.terraform/
+# NOTE: .terraform.lock.hcl is intentionally committed (pins provider versions + hashes)
+
+# Crash logs & saved plans
+crash.log
+crash.*.log
+*.tfplan

@@ -1,0 +1,24 @@
+# service.yaml (AKS ingress variant) — ClusterIP (NOT LoadBalancer).
+#
+# Phase 5c change: the service is now internal-only. The single public entry
+# point is the ingress controller (app-routing LB) which terminates TLS and
+# proxies to this ClusterIP. No public IP is attached to the app Service itself
+# — the API is never exposed directly to the internet (prod pattern).
+#
+#   internet ─► app-routing LB (TLS) ─► Ingress ─► Service(ClusterIP):80 ─► Pod:8000
+apiVersion: v1
+kind: Service
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  type: ClusterIP
+  selector:
+    app: banking-rag
+  ports:
+    - name: http
+      port: 80
+      targetPort: http      # -> containerPort 8000
+      protocol: TCP

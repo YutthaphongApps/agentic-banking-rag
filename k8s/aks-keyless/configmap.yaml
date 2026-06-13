@@ -1,0 +1,45 @@
+# configmap.yaml (AKS keyless variant) — ALL runtime config, none of it secret.
+#
+# Difference from aks-wi:
+#   - NO AZURE_KEY_VAULT_URL → app/config.py skips Key Vault hydration entirely.
+#   - ADDS AZURE_OPENAI_ENDPOINT + AZURE_SEARCH_ENDPOINT here (endpoints are NOT
+#     secrets — just URLs). No API keys exist anywhere (not here, not in a Secret,
+#     not in Key Vault). With no key present, rag_service.py authenticates to both
+#     backends via the workload identity AAD token (DefaultAzureCredential).
+#
+# Pydantic is case-insensitive, so UPPER_CASE keys bind to the lower_case fields.
+# All ConfigMap values must be strings (quote numbers/bools/JSON).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: banking-rag-config
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+data:
+  # ── App metadata ──
+  APP_NAME: "Banking RAG Assistant"
+  APP_VERSION: "1.0.0"
+  LOG_LEVEL: "INFO"
+  SERVER_PORT: "8000"
+
+  # ── Azure endpoints (NON-secret URLs; no keys) ──
+  # Keyless: the app reaches these with its managed-identity AAD token.
+  AZURE_OPENAI_ENDPOINT: "https://<openai-resource>.services.ai.azure.com/"
+  AZURE_SEARCH_ENDPOINT: "https://<search-service>.search.windows.net"
+
+  # ── Azure OpenAI (non-secret) ──
+  AZURE_OPENAI_API_VERSION: "2024-10-21"
+  CHAT_MODEL_DEPLOYMENT: "gpt-5-mini"
+  EMBEDDING_MODEL_DEPLOYMENT: "text-embedding-3-small"
+
+  # ── Azure AI Search (non-secret) ──
+  AZURE_SEARCH_INDEX_NAME: "banking-policy-index"
+
+  # ── RAG behaviour ──
+  ENABLE_SEMANTIC_RANKING: "true"
+  TOP_K_RESULTS: "5"
+  CONFIDENCE_THRESHOLD: "1.5"
+
+  # CORS allow-list — must be valid JSON. Tighten to a real origin list in prod.
+  CORS_ALLOW_ORIGINS: '["*"]'

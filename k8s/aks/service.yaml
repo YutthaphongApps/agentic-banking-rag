@@ -1,0 +1,31 @@
+# service.yaml (AKS) — exposes the banking-rag pods via an Azure Load Balancer.
+#
+#   internet ──► Azure Standard LB (public IP) ──► Service:80 ──► Pod:8000
+#
+# type: LoadBalancer makes the AKS cloud-controller provision a Standard Load
+# Balancer + a public IP (in the MC_ node resource group). EXTERNAL-IP stays
+# <pending> for ~1-3 min while Azure provisions it.
+#
+# ⚠️ SECURITY — this publishes the API directly to the public internet with NO
+# TLS, NO auth, NO rate limiting. Acceptable only for a short-lived lab/demo.
+# PRODUCTION must instead use:
+#   - an Ingress controller (e.g. AGIC / ingress-nginx) terminating TLS (cert-manager),
+#   - a WAF (Azure Application Gateway WAF / Front Door) in front,
+#   - authentication (API keys / OAuth / mTLS) and rate limiting,
+#   - this Service downgraded to ClusterIP (never a public LoadBalancer/NodePort).
+apiVersion: v1
+kind: Service
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  type: LoadBalancer
+  selector:
+    app: banking-rag        # routes to pods carrying this label
+  ports:
+    - name: http
+      port: 80              # public LB port
+      targetPort: http      # container port (named "http" -> 8000)
+      protocol: TCP

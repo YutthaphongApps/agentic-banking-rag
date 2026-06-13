@@ -1,0 +1,20 @@
+# pdb.yaml — PodDisruptionBudget: keep >=1 pod serving during voluntary
+# disruptions (node drains for upgrades/autoscaling, etc.).
+#
+# minAvailable: 1 means a drain can evict at most (current replicas - 1) pods at
+# once, so the Service never drops to zero endpoints during maintenance. Works
+# with the HPA: as replicas grow, more can be disrupted in parallel while still
+# keeping one up. (Does NOT protect against involuntary loss like a node crash —
+# that's what replicas >= 2 + multi-node would cover.)
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels:
+      app: banking-rag

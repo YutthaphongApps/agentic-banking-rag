@@ -1,0 +1,34 @@
+# configmap.yaml (AKS ingress variant) — ALL runtime config, none of it secret.
+# Identical to k8s/aks-keyless/configmap.yaml: keyless (no AZURE_KEY_VAULT_URL,
+# no API keys), endpoints are non-secret URLs reached with the MI AAD token.
+#
+# CORS note: with a real domain you would tighten CORS_ALLOW_ORIGINS to
+# '["https://banking.example.com"]' in prod; left as "*" for the lab.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: banking-rag-config
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+data:
+  APP_NAME: "Banking RAG Assistant"
+  APP_VERSION: "1.0.0"
+  LOG_LEVEL: "INFO"
+  SERVER_PORT: "8000"
+
+  # Non-secret endpoints; keyless auth via managed identity (no keys).
+  AZURE_OPENAI_ENDPOINT: "https://<openai-resource>.services.ai.azure.com/"
+  AZURE_SEARCH_ENDPOINT: "https://<search-service>.search.windows.net"
+
+  AZURE_OPENAI_API_VERSION: "2024-10-21"
+  CHAT_MODEL_DEPLOYMENT: "gpt-5-mini"
+  EMBEDDING_MODEL_DEPLOYMENT: "text-embedding-3-small"
+  AZURE_SEARCH_INDEX_NAME: "banking-policy-index"
+
+  ENABLE_SEMANTIC_RANKING: "true"
+  TOP_K_RESULTS: "5"
+  CONFIDENCE_THRESHOLD: "1.5"
+
+  # Tighten to '["https://banking.example.com"]' in prod.
+  CORS_ALLOW_ORIGINS: '["*"]'

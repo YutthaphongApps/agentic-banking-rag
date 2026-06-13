@@ -1,0 +1,38 @@
+# docker-compose.yml — LOCAL DEV / integration testing only.
+#
+# This file is a developer convenience for building + running the API locally
+# (one `docker compose up` instead of remembering the full `docker run` flags).
+# It is NOT a production deployment artifact.
+#
+# Production runs on Kubernetes (Azure AKS): Deployment + Service + Ingress,
+# liveness/readiness probes hitting /health and /ready, secrets from a
+# Kubernetes Secret (not a local .env), and horizontal autoscaling. None of
+# that belongs here.
+#
+# Topology: the service is stateless and offloads all state to Azure
+# (Azure OpenAI + Azure AI Search), so a single `api` service is sufficient.
+# No Redis / database / message broker is needed at this stage.
+#
+# Compose Spec note: the top-level `version:` field is intentionally omitted —
+# it is deprecated/ignored by the modern Compose Spec.
+
+services:
+  api:
+    build: .                      # build from the Dockerfile in this directory
+    image: banking-rag:dev        # tag the built image (matches Dockerfile smoke-test tag)
+    container_name: banking-rag-api
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env                      # secrets/config injected at runtime; never baked into the image
+    # Healthcheck mirrors the Dockerfile HEALTHCHECK: GET /health via stdlib
+    # urllib (no curl in the slim image). Declared here so `compose ps` reports
+    # health and `depends_on: condition: service_healthy` would work if we add
+    # more services later.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health', timeout=4).status == 200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped

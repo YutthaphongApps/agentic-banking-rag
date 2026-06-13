@@ -1,0 +1,88 @@
+# deployment.yaml (AKS keyless variant) — runs banking-rag with NO API key
+# anywhere: not in etcd, not in Key Vault, not in env. The pod authenticates to
+# Azure OpenAI + AI Search purely with its Workload Identity AAD token + RBAC.
+#
+# DIFFERS FROM k8s/aks-wi/deployment.yaml in exactly two things:
+#   1. image tag :v3 (rebuilt with the dual-auth rag_service: no key present →
+#      DefaultAzureCredential / managed-identity path).
+#   2. ConfigMap supplies the endpoints (no AZURE_KEY_VAULT_URL), so app/config.py
+#      skips Key Vault hydration; there are no secret fields to hydrate.
+# Same SA + workload-identity pod label as aks-wi; same probes/resources/security.
+#
+# PREREQUISITES (one-time, outside this manifest):
+#   - terraform/keyless.tf grants the workload MI "Cognitive Services OpenAI User"
+#     + "Search Index Data Reader".
+#   - The AI Search service must allow AAD auth (switched to aadOrApiKey "Both"
+#     mode via az cli — see keyless.tf header).
+#   - RBAC propagation can lag ~1-5 min after apply; the first pod may get 403
+#     until it propagates — the readiness probe retries, so this self-heals.
+#
+# Image is still pulled passwordlessly via the kubelet AcrPull role; that NODE
+# identity is unrelated to the WORKLOAD identity used here for data-plane RBAC.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: banking-rag
+  template:
+    metadata:
+      labels:
+        app: banking-rag
+        # REQUIRED for Workload Identity: the webhook only injects the projected
+        # SA token + AZURE_* env vars into pods carrying this label.
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: banking-rag-sa
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+      containers:
+        - name: api
+          image: acrbankingdemo.azurecr.io/banking-rag:v3
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          # ConfigMap only — no secretRef, no Key Vault. Endpoints are non-secret;
+          # auth is the managed-identity AAD token.
+          envFrom:
+            - configMapRef:
+                name: banking-rag-config
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: 500m
+              memory: 512Mi
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          # Readiness: /ready does a live OpenAI embedding + Search doc-count, now
+          # via the AAD token. Generous timing also absorbs initial RBAC
+          # propagation lag (first probes may 403 until the grant propagates).
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 12
+            failureThreshold: 5
+            successThreshold: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            # readOnlyRootFilesystem: true  # enable in prod (add emptyDir /tmp)

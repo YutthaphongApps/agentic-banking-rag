@@ -1,0 +1,46 @@
+# clusterissuer.yaml — Let's Encrypt ACME issuers (cluster-scoped), HTTP-01.
+#
+# TWO issuers on purpose:
+#   - letsencrypt-staging: use FIRST. Staging CA has very high rate limits, so we
+#     can iterate freely; the issued cert is NOT browser-trusted (expected).
+#   - letsencrypt-prod: switch to this only once staging works end-to-end. PROD
+#     has a hard limit of 5 duplicate certs per exact domain set PER WEEK — and
+#     because this lab destroys/recreates often (the cert Secret dies with the
+#     cluster), each recreate that goes to prod burns one. Stay on staging while
+#     iterating; flip to prod only for a real demo.
+#
+# HTTP-01 flow: cert-manager creates a temporary Ingress (using the app-routing
+# ingressClass) exposing /.well-known/acme-challenge/... on :80; Let's Encrypt
+# fetches it over the public IP. REQUIRES the Cloudflare A record to be DNS-only
+# (grey cloud) so the challenge reaches our nginx directly — an orange-cloud
+# proxy would intercept :80 and serve Cloudflare's own cert, failing the challenge.
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    email: admin@example.com
+    privateKeySecretRef:
+      name: letsencrypt-staging-account   # ACME account key (cert-manager manages)
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: webapprouting.kubernetes.azure.com
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-prod
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    email: admin@example.com
+    privateKeySecretRef:
+      name: letsencrypt-prod-account
+    solvers:
+      - http01:
+          ingress:
+            ingressClassName: webapprouting.kubernetes.azure.com

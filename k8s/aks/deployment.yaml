@@ -1,0 +1,102 @@
+# deployment.yaml (AKS) — runs the banking-rag FastAPI service on AKS.
+#
+# Differs from the kind deployment only in the image source:
+#   kind → banking-rag:dev      (local image, loaded via `kind load docker-image`)
+#   AKS  → acrbankingdemo.azurecr.io/banking-rag:v1  (pulled from ACR)
+#
+# PASSWORDLESS PULL: there is NO imagePullSecret here. The AKS kubelet managed
+# identity holds the AcrPull role on the registry (granted in terraform/main.tf),
+# so the node authenticates to ACR via Azure AD automatically. No admin creds,
+# no docker-registry secret in etcd.
+#
+# Pulls runtime config from two sources via envFrom:
+#   - Secret    banking-rag-secrets  (created from .env, see command below)
+#   - ConfigMap banking-rag-config   (configmap.yaml)
+#
+# Create the Secret BEFORE applying this (the pods won't become Ready without
+# it — /ready pings Azure, which needs the endpoints + keys):
+#   kubectl create secret generic banking-rag-secrets -n banking-rag --from-env-file=.env
+#
+# Production notes:
+#   - Secrets: replace the imperative Secret with Azure Key Vault + Workload
+#     Identity (CSI Secrets Store driver) so keys never live in etcd as base64.
+#   - Autoscaling: add a HorizontalPodAutoscaler (CPU/RPS target) instead of a
+#     fixed replica count.
+#   - Add a PodDisruptionBudget (minAvailable: 1) so rolling node drains keep HA.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: banking-rag
+  namespace: banking-rag
+  labels:
+    app: banking-rag
+spec:
+  replicas: 2                       # HA: survive a single pod/node failure
+  selector:
+    matchLabels:
+      app: banking-rag
+  template:
+    metadata:
+      labels:
+        app: banking-rag
+    spec:
+      # Pod-level security: the image already runs as the non-root system user
+      # "appuser" (uid 999, created in the Dockerfile). Enforce it here too so
+      # the kubelet refuses to start the container if it would run as root.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+      containers:
+        - name: api
+          image: acrbankingdemo.azurecr.io/banking-rag:v1
+          # IfNotPresent: the immutable :v1 tag is pulled once per node and reused.
+          # For prod, prefer Always (or pin by digest) so a re-pushed tag is
+          # re-pulled — here :v1 is treated as immutable, so IfNotPresent is fine.
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8000
+          # ConfigMap listed last so its curated values win on any key overlap
+          # with the Secret (which may carry extra keys from .env).
+          envFrom:
+            - secretRef:
+                name: banking-rag-secrets
+            - configMapRef:
+                name: banking-rag-config
+          resources:
+            requests:                # scheduler reserves this
+              cpu: 100m
+              memory: 256Mi
+            limits:                  # hard ceiling; OOMKilled / throttled above
+              cpu: 500m
+              memory: 512Mi
+          # Liveness: process-level only (GET /health never touches Azure), so a
+          # flaky backend can't get pods killed and restarted in a loop.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          # Readiness: GET /ready checks Azure OpenAI + AI Search and returns 503
+          # when a dependency is down, so a pod is pulled from Service endpoints
+          # (stops receiving traffic) until it recovers — without restarting.
+          # Cadence/timeout kept generous (carried over from the kind tuning) to
+          # tolerate transient Azure latency/throttling before going NotReady.
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 12
+            failureThreshold: 3
+            successThreshold: 1
+          # Container hardening (safe defaults for a non-root, no-pyc image).
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            # readOnlyRootFilesystem: true  # enable in prod (add emptyDir /tmp
+            #                                # if uvicorn/anyio needs scratch space)
